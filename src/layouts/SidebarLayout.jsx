@@ -1,3 +1,4 @@
+import { logout as revokeSession } from "../utils/axiosAuth";
 import React, { useEffect, useMemo, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
   import {
@@ -180,8 +181,8 @@ const SidebarLayout = () => {
             </NavLink>
             <button
               onClick={() => {
-                localStorage.removeItem("token");
-                window.location.href = "/login";
+                revokeSession().catch(() => alert("Sign out failed. Please check your connection and try again."));
+
               }}
               className="inline-flex items-center gap-2 text-sm px-3 py-1.5 rounded-md hover:bg-red-50 text-red-600"
             >

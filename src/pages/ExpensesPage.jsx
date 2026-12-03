@@ -61,8 +61,11 @@ const ExpensesPage = () => {
   };
 
   const deleteExpense = async (id) => {
+    if (!window.confirm("Remove this record? It will be hidden from active records but retained for audit purposes.")) return;
+    const reason = window.prompt("Reason for removal:");
+    if (!reason || reason.trim().length < 3) return;
     try {
-      await axios.delete(`/expenses/${id}`);
+      await axios.delete(`/expenses/${id}`, { params: { reason: reason.trim() } });
       loadExpenses();
     } catch (e) {
       logApiError("Failed to delete expense:", e);

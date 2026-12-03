@@ -222,10 +222,13 @@ const AdminDashboard = () => {
   const deleteFuelExpense = async () => {
     const { tripId } = fuelState;
     if (!tripId) return;
+    if (!window.confirm("Remove this record? It will be hidden from active records but retained for audit purposes.")) return;
+    const reason = window.prompt("Reason for removal:");
+    if (!reason || reason.trim().length < 3) return;
 
     setFuelState((prev) => ({ ...prev, loading: true, error: "", success: "" }));
     try {
-      await axiosAuth.delete(`/trips/${tripId}/fuel`);
+      await axiosAuth.delete(`/trips/${tripId}/fuel`, { params: { reason: reason.trim() } });
       const base = createInitialFuelState();
       setFuelState({
         ...base,

@@ -1,3 +1,4 @@
+import { logout as revokeSession, hasTrustedSession } from "../utils/axiosAuth";
 import { useEffect, useRef } from "react";
 
 const IDLE_LIMIT_MS = 12 * 60 * 60 * 1000; // 12 hours
@@ -18,14 +19,14 @@ const IdleLogout = () => {
 
     const logout = () => {
       // Clear auth token and redirect to login
-      localStorage.removeItem("token");
-      // Small guard to avoid loops
-      if (window.location.pathname !== "/login") {
-        window.location.href = "/login";
-      }
+      revokeSession().catch(() => alert("Sign out failed. Please check your connection and try again."));
+
     };
 
     const checkIdle = () => {
+      // Trusted admins use the server-enforced, absolute ten-day expiry.
+      // Keep the existing idle rule for legacy sessions only.
+      if (hasTrustedSession() || !localStorage.getItem("token")) return;
       const last = Number(localStorage.getItem(STORAGE_KEY) || 0);
       if (!Number.isFinite(last)) return;
       const idle = Date.now() - last;

@@ -6,13 +6,13 @@ const homes = { admin: "/admin/dashboard", owner: "/partner/dashboard", driver: 
 
 export default function ProtectedRoute({ role }) {
   const location = useLocation();
-  const token = localStorage.getItem("token");
+  const token = "browser-session";
   const [state, setState] = useState({ token: null, user: null, error: false });
   const [retry, setRetry] = useState(0);
 
   useEffect(() => {
     let active = true;
-    if (!token) return;
+
     axiosAuth.get("/users/me").then(({ data }) => {
       if (active) setState({ token, user: data, error: false });
     }).catch(() => {
@@ -21,7 +21,7 @@ export default function ProtectedRoute({ role }) {
     return () => { active = false; };
   }, [token, location.pathname, retry]);
 
-  if (!token) return <Navigate to="/login" replace />;
+
   if (state.token !== token) return <p role="status">Checking access…</p>;
   if (state.error) return <div role="alert">Unable to verify access. <button onClick={() => { setState({ token: null, user: null, error: false }); setRetry(value => value + 1); }}>Retry</button></div>;
   if (!homes[state.user?.role]) return <p role="alert">Access denied.</p>;

@@ -1,7 +1,7 @@
 import { logApiError } from "../utils/logSafeError";
-import React, { useState } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import axios from "../utils/axiosAuth";
+import axios, { acceptLogin, restoreSession } from "../utils/axiosAuth";
 import { jwtDecode } from "jwt-decode";
 
 const Login = () => {
@@ -9,9 +9,51 @@ const Login = () => {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const navigate = useNavigate();
+  const [challenge, setChallenge] = useState(null);
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [clock, setClock] = useState(Date.now());
+  const pending = useRef(false);
+  function finish(data) {
+    acceptLogin(data);
+    const role = jwtDecode(data.access_token).role;
+    const homes = { admin: "/admin/dashboard", owner: "/partner/dashboard", driver: "/driver/home" };
+    if (homes[role]) navigate(homes[role], { replace: true });
+  }
+  useEffect(() => {
+    let active = true;
+    if (new URLSearchParams(window.location.search).has("reauthenticate")) return;
+    restoreSession().then(data => { if (active) finish(data); }).catch(() => {});
+    return () => { active = false; };
+  }, []);
+  useEffect(() => {
+    if (!challenge) return;
+    const timer = setInterval(() => setClock(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [challenge]);
+  function remember(data) {
+    setChallenge({ ...data, sentAt: Date.now() });
+    setCode("");
+    setPassword("");
+    setClock(Date.now());
+  }
+  async function handleCode(e, resend = false) {
+    e?.preventDefault();
+    if (pending.current) return;
+    pending.current = true; setBusy(true); setError("");
+    try {
+      const { data } = await axios.post(resend ? "/auth/otp/resend" : "/auth/otp/verify",
+        { challenge_id: challenge.challenge_id, ...(resend ? {} : { code }) });
+      if (resend) remember(data); else finish(data);
+    } catch (err) {
+      setError(err.response?.data?.detail || "Unable to verify your code. Please try again.");
+    } finally { pending.current = false; setBusy(false); }
+  }
 
   const handleLogin = async (e) => {
     e.preventDefault();
+    if (pending.current) return;
+    pending.current = true; setBusy(true);
     setError("");
 
     try {
@@ -19,31 +61,18 @@ const Login = () => {
       params.append("username", phone);
       params.append("password", password);
 
-      const response = await axios.post("login", params, {
+      const response = await axios.post(new URLSearchParams(window.location.search).has("reauthenticate") ? "/auth/login?reauthenticate=true" : "/auth/login", params, {
         headers: {
           "Content-Type": "application/x-www-form-urlencoded",
         },
       });
 
-      const token = response.data.access_token;
-      localStorage.setItem("token", token);
-
-      const decoded = jwtDecode(token);
-      const role = decoded.role;
-
-      if (role === "admin") {
-        navigate("/admin/dashboard");
-      } else if (role === "owner") {
-        navigate("/partner/dashboard");
-      } else if (role === "driver") {
-        navigate("/driver/home");
-      } else {
-        setError("Unknown user role. Access denied.");
-      }
+      if (response.data.otp_required) remember(response.data);
+      else finish(response.data);
     } catch (err) {
       logApiError("Login failed:", err);
-      setError("Invalid phone or password");
-    }
+      setError(err.response?.status === 401 ? "Invalid phone or password" : err.response?.data?.detail || "Unable to sign in. Please try again.");
+    } finally { pending.current = false; setBusy(false); }
   };
 
   const handleSignupClick = () => {
@@ -60,7 +89,15 @@ const Login = () => {
         <h2 className="mb-2 text-center text-2xl font-bold text-violet-950">Welcome Back</h2>
         <p className="mb-6 text-center text-violet-700/80">Login to your dashboard</p>
 
-        <form onSubmit={handleLogin} className="space-y-4">
+        {challenge ? <form onSubmit={handleCode} className="space-y-4">
+          <p>Enter the six-digit code sent to your phone.</p>
+          <input aria-label="Six-digit code" className="app-input w-full px-4 py-3" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ""))} />
+          <p role="status">{clock >= challenge.sentAt + 300000 ? "Code expired. Sign in again." : `Code expires in ${Math.max(0, Math.ceil((challenge.sentAt + 300000 - clock) / 1000))} seconds.`}</p>
+          {error && <p role="alert" className="app-alert-error">{error}</p>}
+          <button className="app-button-primary w-full" disabled={busy || code.length !== 6 || clock >= challenge.sentAt + 300000}>{busy ? "Please wait…" : "Verify code"}</button>
+          <button type="button" disabled={busy || clock < challenge.sentAt + 60000 || clock >= challenge.sentAt + 300000} onClick={() => handleCode(null, true)}>Resend code{clock < challenge.sentAt + 60000 ? ` in ${Math.ceil((challenge.sentAt + 60000 - clock) / 1000)}s` : ""}</button>
+          <button type="button" disabled={busy} onClick={() => { setChallenge(null); setError(""); }}>Back to sign in</button>
+        </form> : <form onSubmit={handleLogin} className="space-y-4">
           <input
             type="text"
             placeholder="Phone"
@@ -80,11 +117,12 @@ const Login = () => {
           )}
           <button
             type="submit"
+            disabled={busy}
             className="app-button-primary w-full py-3"
           >
-            Login
+            {busy ? "Signing in…" : "Sign in"}
           </button>
-        </form>
+        </form>}
 
         <div className="mt-4 text-center text-sm text-violet-700/80">
           Don’t have an account?{" "}

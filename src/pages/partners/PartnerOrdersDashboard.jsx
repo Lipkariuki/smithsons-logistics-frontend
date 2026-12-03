@@ -1,3 +1,4 @@
+import { logout as revokeSession } from "../../utils/axiosAuth";
 import { logApiError } from "../../utils/logSafeError";
 import React, { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -29,8 +30,8 @@ const PartnerOrdersDashboard = () => {
   }, []);
 
   const handleLogout = () => {
-    localStorage.removeItem("token");
-    navigate("/login");
+    revokeSession().catch(() => alert("Sign out failed. Please check your connection and try again."));
+
   };
 
   if (loading) return <p className="p-4">Loading orders...</p>;

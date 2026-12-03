@@ -22,7 +22,7 @@ test('failed login displays the same message without logging Axios credentials o
     const page=await context.newPage();
     page.on('console',message=>messages.push(Promise.all(message.args().map(argument=>argument.jsonValue().catch(()=>null)))));
     await page.goto(base+'/login');await page.getByPlaceholder('Phone',{exact:true}).fill('0700000007');
-    await page.getByPlaceholder('Password',{exact:true}).fill('synthetic-password');const logged=page.waitForEvent('console',{predicate:message=>message.text().includes('Login failed')});await page.getByRole('button',{name:'Login',exact:true}).click();
+    await page.getByPlaceholder('Password',{exact:true}).fill('synthetic-password');const logged=page.waitForEvent('console',{predicate:message=>message.text().includes('Login failed')});await page.getByRole('button',{name:'Sign in',exact:true}).click();
     await page.getByText('Invalid phone or password',{exact:true}).waitFor();
     await logged;assert.equal(intercepted,true);const values=(await Promise.all(messages)).flat();const output=JSON.stringify(values);
     assert.equal(values.some(value=>value?.statuses?.includes(401)),true);

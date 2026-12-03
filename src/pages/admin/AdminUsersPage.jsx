@@ -223,7 +223,7 @@ const AdminUsersPage = () => {
   };
 
   const deactivateUser = async (user) => {
-    const confirmed = window.confirm(`Deactivate ${user.name}? They will be hidden from active assignment lists.`);
+    const confirmed = window.confirm(`Deactivate ${user.name}? They will be unable to sign in. Historical records will be retained.`);
     if (!confirmed) return;
 
     try {
