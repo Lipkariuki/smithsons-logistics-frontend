@@ -2,6 +2,7 @@ import { logApiError } from "../utils/logSafeError";
 import React, { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import axios, { acceptLogin, restoreSession } from "../utils/axiosAuth";
+import PasswordReset from "../components/PasswordReset";
 import { jwtDecode } from "jwt-decode";
 
 const Login = () => {
@@ -14,6 +15,9 @@ const Login = () => {
   const [busy, setBusy] = useState(false);
   const [clock, setClock] = useState(Date.now());
   const pending = useRef(false);
+  const recoveryActive = useRef(false);
+  const [recovering, setRecovering] = useState(false);
+  const [notice, setNotice] = useState("");
   function finish(data) {
     acceptLogin(data);
     const role = jwtDecode(data.access_token).role;
@@ -23,7 +27,7 @@ const Login = () => {
   useEffect(() => {
     let active = true;
     if (new URLSearchParams(window.location.search).has("reauthenticate")) return;
-    restoreSession().then(data => { if (active) finish(data); }).catch(() => {});
+    restoreSession().then(data => { if (active && !recoveryActive.current) finish(data); }).catch(() => {});
     return () => { active = false; };
   }, []);
   useEffect(() => {
@@ -75,9 +79,7 @@ const Login = () => {
     } finally { pending.current = false; setBusy(false); }
   };
 
-  const handleSignupClick = () => {
-    alert("🚧 Signup is currently disabled. Please contact admin.");
-  };
+
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-violet-50 via-white to-fuchsia-50 px-4">
@@ -89,6 +91,8 @@ const Login = () => {
         <h2 className="mb-2 text-center text-2xl font-bold text-violet-950">Welcome Back</h2>
         <p className="mb-6 text-center text-violet-700/80">Login to your dashboard</p>
 
+        {notice && <p role="status">{notice}</p>}
+        {recovering ? <PasswordReset onClose={() => { setRecovering(false); recoveryActive.current = false; }} onComplete={message => { setRecovering(false); recoveryActive.current = false; setNotice(message); setPassword(""); setChallenge(null); }} /> : <>
         {challenge ? <form onSubmit={handleCode} className="space-y-4">
           <p>Enter the six-digit code sent to your phone.</p>
           <input aria-label="Six-digit code" className="app-input w-full px-4 py-3" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ""))} />
@@ -125,14 +129,10 @@ const Login = () => {
         </form>}
 
         <div className="mt-4 text-center text-sm text-violet-700/80">
-          Don’t have an account?{" "}
-          <button
-            onClick={handleSignupClick}
-            className="font-medium text-violet-700 hover:underline"
-          >
-            Sign up
-          </button>
+          <button type="button" className="font-medium text-violet-700 hover:underline" onClick={() => { recoveryActive.current = true; setRecovering(true); setError(""); setChallenge(null); setPassword(""); }}>Forgot password?</button>
         </div>
+        </>}
+
       </div>
     </div>
   );

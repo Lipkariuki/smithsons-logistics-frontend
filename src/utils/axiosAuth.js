@@ -27,6 +27,12 @@ export async function restoreSession() {
   }
   return refreshPromise;
 }
+export function clearAuthentication() {
+  accessToken = null;
+  trusted = false;
+  localStorage.removeItem("token");
+  localStorage.removeItem("lastActivityAt");
+}
 export async function logout() {
   // Do not claim logout succeeded while the server still trusts this browser.
   await axiosAuth.post("/auth/logout");

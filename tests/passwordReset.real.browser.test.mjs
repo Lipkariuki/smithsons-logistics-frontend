@@ -1,0 +1,51 @@
+// Local real API and disposable PostgreSQL; SMS always mocked by the fixture.
+import { pathToFileURL } from 'node:url';
+import assert from 'node:assert/strict';
+const { chromium } = await import(pathToFileURL(process.env.PLAYWRIGHT_MODULE));
+const base='http://localhost:8069', api='http://localhost:8073';
+const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH});
+const results=[];
+try {
+ const context=await browser.newContext(), page=await context.newPage();
+ // Prevent an accidental production URL from ever leaving this synthetic test.
+ await context.route('**/*',route=>['localhost','127.0.0.1'].includes(new URL(route.request().url()).hostname)?route.continue():route.abort());
+ await page.goto(base+'/login');
+ await page.getByRole('button',{name:'Forgot password?',exact:true}).click();
+ await page.getByLabel('Registered mobile number').fill('0722760992');
+ await page.getByRole('button',{name:'Send reset code',exact:true}).click();
+ await page.getByLabel('Password reset code').waitFor();
+ assert.equal(await page.getByRole('button',{name:/Resend reset code/}).isDisabled(),true);
+ assert.equal(await page.evaluate(()=>localStorage.getItem('token')),null);
+ results.push('Generic request, code entry, resend cooldown and no authentication bypass');
+ const code=(await (await fetch(api+'/synthetic-code')).json()).code;
+ await page.getByLabel('Password reset code').fill(code==='111111'?'222222':'111111');
+ await page.getByRole('button',{name:'Verify reset code',exact:true}).click();
+ await page.getByRole('alert').waitFor();
+ await page.getByLabel('Password reset code').fill(code);
+ await page.getByRole('button',{name:'Verify reset code',exact:true}).click();
+ await page.getByLabel('New password',{exact:true}).waitFor();
+ results.push('Wrong code rejected; correct reset-purpose code opens password step');
+ await page.getByLabel('New password',{exact:true}).fill('Synthetic fresh browser passphrase!');
+ await page.getByLabel('Confirm new password',{exact:true}).fill('Different synthetic passphrase!');
+ await page.getByRole('button',{name:'Save new password',exact:true}).click();
+ await page.getByText('Passwords do not match.',{exact:true}).waitFor();
+ await page.getByLabel('Confirm new password',{exact:true}).fill('Synthetic fresh browser passphrase!');
+ await page.getByRole('button',{name:'Save new password',exact:true}).click();
+ await page.getByText('Password reset complete. Sign in with your new password.',{exact:true}).waitFor();
+ assert.equal(await page.evaluate(()=>localStorage.getItem('token')),null);
+ assert.ok(page.url().endsWith('/login'));
+ results.push('Password confirmation enforced; successful reset requires fresh sign-in');
+ await page.getByPlaceholder('Phone',{exact:true}).fill('0722760992');
+ await page.getByPlaceholder('Password',{exact:true}).fill('synthetic-browser-password');
+ await page.getByRole('button',{name:'Sign in',exact:true}).click();
+ await page.getByText('Invalid phone or password',{exact:true}).waitFor();
+ await page.getByPlaceholder('Password',{exact:true}).fill('Synthetic fresh browser passphrase!');
+ await page.getByRole('button',{name:'Sign in',exact:true}).click();
+ await page.waitForURL('**/admin/dashboard');
+ await page.getByRole('button',{name:'Logout',exact:true}).click();
+ await page.waitForURL('**/login');
+ results.push('Old password rejected; new password login and logout work with login OTP disabled');
+ assert.equal((await (await fetch(api+'/synthetic-check')).json()).sms_count,1);
+ await context.close();
+ console.log(JSON.stringify({passed:results.length,results},null,2));
+} finally {await browser.close();}
