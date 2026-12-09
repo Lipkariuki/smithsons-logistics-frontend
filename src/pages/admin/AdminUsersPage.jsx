@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Edit, Eye, Plus, RotateCcw, Search, Trash2, X } from "lucide-react";
 import Pagination from "../../components/Pagination";
+import RecoveryEnrollment from "../../components/RecoveryEnrollment";
 import axios from "../../utils/axiosAuth";
 
 const emptyForm = {
@@ -279,6 +280,7 @@ const AdminUsersPage = () => {
 
   return (
     <div className="app-page">
+      <RecoveryEnrollment />
       <div className="app-hero">
         <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
           <div>
