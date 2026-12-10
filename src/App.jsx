@@ -26,12 +26,14 @@ import PlatformEarningsComingSoon from "./pages/admin/PlatformEarningsComingSoon
 import PartnerOrdersDashboard from "./pages/partners/PartnerOrdersDashboard";
 // import CalculatorPage from "./pages/CalculatorPage"; // removed
 import IdleLogout from "./components/IdleLogout";
+import UserPhoneVerification from "./components/UserPhoneVerification";
 import ProtectedRoute from "./components/ProtectedRoute";
 
 const App = () => {
   return (
     <>
     <IdleLogout />
+    <UserPhoneVerification />
     <Routes>
       <Route path="/login" element={<LoginPage />} />
 

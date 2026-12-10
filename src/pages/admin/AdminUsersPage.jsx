@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Edit, Eye, Plus, RotateCcw, Search, Trash2, X } from "lucide-react";
 import Pagination from "../../components/Pagination";
 import RecoveryEnrollment from "../../components/RecoveryEnrollment";
@@ -72,6 +72,38 @@ const isUnsupportedMethod = (err) => [404, 405].includes(err.response?.status);
 
 const AdminUsersPage = () => {
   const [users, setUsers] = useState([]);
+  const [phoneStatuses, setPhoneStatuses] = useState({});
+  const [phoneBusy, setPhoneBusy] = useState({});
+  const phonePending = useRef(new Set());
+  const phoneStatusSequence = useRef(0);
+  const phoneWaiting = Object.values(phoneStatuses).some(item => ["Sending", "SMS Sent"].includes(item.status) || (!item.phone_verified && item.next_resend_at && new Date(item.next_resend_at).getTime() > Date.now()));
+  async function loadPhoneStatuses(items = users) {
+    const sequence = ++phoneStatusSequence.current;
+    if (!items.length) { setPhoneStatuses({}); return; }
+    try {
+      const { data } = await axios.get("/users/phone-verifications", { params: { user_ids: items.map(item => item.id).join(",") } });
+      if (sequence === phoneStatusSequence.current) setPhoneStatuses(Object.fromEntries(data.items.map(item => [item.user_id, item])));
+    } catch { if (sequence === phoneStatusSequence.current) setPhoneStatuses({}); }
+  }
+  useEffect(() => {
+    loadPhoneStatuses(users);
+    if (!phoneWaiting) return;
+    const timer = setInterval(() => loadPhoneStatuses(users), 3000);
+    return () => clearInterval(timer);
+  }, [users, phoneWaiting]);
+  async function verifyPhone(user) {
+    if (phonePending.current.has(user.id)) return;
+    phonePending.current.add(user.id); setPhoneBusy(prev => ({ ...prev, [user.id]: true }));
+    try {
+      const { data } = await axios.post(`/users/${user.id}/phone-verification`);
+      setMessage({ type: "success", text: `${user.name}: ${data.message}` });
+      await loadPhoneStatuses();
+    } catch (err) {
+      setMessage({ type: "error", text: err.response?.data?.detail || "Could not request phone verification." });
+    } finally {
+      phonePending.current.delete(user.id); setPhoneBusy(prev => ({ ...prev, [user.id]: false }));
+    }
+  }
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -437,6 +469,7 @@ const AdminUsersPage = () => {
               <th>Email</th>
               <th>Role</th>
               <th>Status</th>
+              <th>Phone verification</th>
               <th>Date Created</th>
               <th className="w-64">Actions</th>
             </tr>
@@ -444,13 +477,13 @@ const AdminUsersPage = () => {
           <tbody>
             {loading ? (
               <tr>
-                <td colSpan={7} className="py-8 text-center text-slate-500">
+                <td colSpan={8} className="py-8 text-center text-slate-500">
                   Loading users...
                 </td>
               </tr>
             ) : users.length === 0 ? (
               <tr>
-                <td colSpan={7} className="py-8 text-center text-slate-500">
+                <td colSpan={8} className="py-8 text-center text-slate-500">
                   No users found.
                 </td>
               </tr>
@@ -476,9 +509,21 @@ const AdminUsersPage = () => {
                       {user.is_active === false ? "Inactive" : "Active"}
                     </span>
                   </td>
+                  <td>
+                    <span className="font-medium">{phoneStatuses[user.id] ? phoneStatuses[user.id].enabled ? phoneStatuses[user.id].status : "Not enabled" : "Loading…"}</span>
+                    {phoneStatuses[user.id]?.phone_verified && <div className="text-xs text-emerald-700">Verified phone</div>}
+                    {phoneStatuses[user.id]?.eligible_after && <div className="text-xs text-slate-600">Eligible: {new Date(phoneStatuses[user.id].eligible_after).toLocaleString("en-KE")}</div>}
+                    {phoneStatuses[user.id]?.reason && <div className="text-xs text-slate-600">{phoneStatuses[user.id].reason}</div>}
+                  </td>
                   <td>{formatDate(user.created_at)}</td>
                   <td>
                     <div className="flex flex-wrap gap-2">
+                      {phoneStatuses[user.id]?.enabled && <button
+                        type="button" className="app-button-secondary px-3 py-2 text-xs"
+                        disabled={saving || phoneBusy[user.id] || !phoneStatuses[user.id]?.can_send}
+                        title={phoneStatuses[user.id]?.reason || "User enters the code in their own signed-in account"}
+                        onClick={() => verifyPhone(user)}
+                      >{phoneBusy[user.id] ? "Sending…" : phoneStatuses[user.id]?.next_resend_at ? "Resend Code" : "Verify Phone"}</button>}
                       <button
                         type="button"
                         onClick={() => {
